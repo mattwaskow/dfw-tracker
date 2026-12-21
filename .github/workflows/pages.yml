@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_run:
+    workflows: [Recent imagery]
+    types: [completed]
 permissions:
   contents: read
   pages: write
@@ -18,6 +21,15 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Add the Recent satellite layer
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: imagery
+          path: recent
+      - run: rm -rf recent/.git
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
