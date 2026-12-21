@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DFW development tracker</title>
+<meta name="claude:search" content="A personal interactive map of construction and development projects across Dallas-Fort Worth. Projects appear as pins on a dark street map, colored by status or sized by cost; clicking one opens a panel with details, notes and source links. You can add, edit and delete projects, search, filter by status and city, and sort. It resembles a city development tracker or real-estate pipeline map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef0f2;--panel:rgba(255,255,255,.97);--panel2:#f1f3f5;--line:#e2e6ea;--ink:#16202b;--muted:#5f6b78;--accent:#e8590c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "Public Sans",system-ui,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#map{position:fixed!important;inset:0}
+.panel{position:fixed;top:12px;bottom:12px;background:var(--panel);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 8px 30px rgba(22,32,43,.16);z-index:2}
+#left{left:12px;width:380px}
+#right{right:12px;width:400px;transform:translateX(calc(100% + 24px));transition:transform .25s ease}
+#right.open{transform:none}
+.head{padding:18px 18px 12px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:26px;line-height:1.05;font-weight:800;letter-spacing:-.02em}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.stats div{background:var(--panel2);border-radius:10px;padding:8px 10px}
+.stats b{display:block;font-size:20px;font-weight:800;line-height:1.1}
+.stats span{font-size:12px;color:var(--muted)}
+.tools{padding:12px 18px;display:grid;gap:10px;border-bottom:1px solid var(--line)}
+.seg.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel2);border-radius:10px;padding:3px}
+.seg button{border:0;background:none;min-height:36px;border-radius:8px;font-weight:600;color:var(--muted)}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+input,select,textarea{width:100%;min-height:42px;font-size:16px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel2)}
+textarea{min-height:90px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);font-size:13px;font-weight:600}
+.chip[aria-pressed=false]{opacity:.4}
+.chip i,.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.check{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.check input{width:18px;height:18px;min-height:0;accent-color:var(--accent)}
+.listhead{display:flex;justify-content:space-between;padding:10px 18px 4px;font-size:13px;color:var(--muted)}
+#list{list-style:none;margin:0;padding:0 8px 12px;overflow:auto;flex:1}
+#list button{width:100%;text-align:left;border:1px solid transparent;background:none;border-radius:12px;padding:8px;display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:2px 12px;align-items:start}
+.thumb{grid-row:1/3;width:76px;height:58px;border-radius:8px;object-fit:cover;background:var(--panel2);display:block}
+.thumb.none{display:grid;place-items:center}
+.thumb.none i{width:14px;height:14px;border-radius:50%}
+.pill{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:999px;color:#fff;font-size:11px;font-weight:700}
+#list button:hover,#list button.sel{background:var(--panel2)}
+#list b{font-weight:600;line-height:1.3}
+#list small{grid-column:2/4;color:var(--muted);font-size:13px;line-height:1.35}
+#list .c{font-weight:800;font-size:14px}
+.empty{color:var(--muted);padding:24px 12px}
+.foot{padding:10px 18px;border-top:1px solid var(--line);display:flex;gap:8px}
+.btn{min-height:42px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-weight:600}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.danger{color:#c92a2a}
+.grow{flex:1}
+.scroll{overflow:auto;flex:1;padding:18px}
+.close{position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:50%;border:0;background:var(--panel2);font-size:20px;z-index:1}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--panel2);font-size:13px;font-weight:700}
+#d-name{font-size:28px;line-height:1.1;font-weight:800;margin:12px 40px 4px 0;letter-spacing:-.01em}
+#d-where{color:var(--muted);margin:0}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:18px 0}
+.facts div{background:var(--panel2);border-radius:10px;padding:10px 12px}
+.facts dt{font-size:12px;color:var(--muted)}
+.facts dd{margin:0;font-weight:800;font-size:18px;overflow-wrap:anywhere}
+.facts .wide{grid-column:1/-1}
+#d-desc{white-space:pre-wrap;margin:0 0 8px}
+h3{font-size:13px;color:var(--muted);font-weight:600;margin:20px 0 8px}
+#d-sources{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+#d-sources a,#d-sources span{display:block;padding:10px 12px;border-radius:10px;background:var(--panel2);color:var(--ink);text-decoration:none;font-weight:600;overflow-wrap:anywhere}
+#d-sources a:hover{outline:1px solid var(--accent)}
+#d-sources small{display:block;color:var(--muted);font-weight:400;font-size:12px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+#confirm{display:none;margin-top:12px;padding:12px;border:1px solid #c92a2a;border-radius:10px}
+#confirm.on{display:block}
+form label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:12px 0 4px}
+.srcrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 42px;gap:6px;margin-bottom:6px}
+.srcrow button{border:1px solid var(--line);border-radius:10px;background:var(--panel2);font-size:18px}
+.hint{font-size:12px;color:var(--muted);margin-top:4px}
+#presets{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px;z-index:1}
+#presets button{border:0;background:none;min-height:36px;padding:0 14px;border-radius:9px;font-weight:600;color:var(--muted)}
+#presets button:hover{background:var(--panel2);color:var(--ink)}
+#presets .sep{width:1px;background:var(--line);margin:4px 2px}
+#presets button[aria-pressed=true]{background:var(--ink);color:#fff}
+#pickbar{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:var(--accent);color:#fff;padding:10px 16px;border-radius:12px;font-weight:600;display:none;gap:12px;align-items:center;z-index:3}
+#pickbar.on{display:flex}
+#pickbar button{border:1px solid #fff;background:none;border-radius:8px;min-height:32px;color:#fff}
+#toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#16202b;color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;display:none;z-index:9}
+#loading{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:6px 12px;border-radius:999px;font-size:13px;color:var(--muted);z-index:1}
+.card img{display:block;width:100%;height:150px;object-fit:cover}
+.card .cb{padding:10px 14px 12px}
+.card b{display:block;font-size:16px;line-height:1.25}
+.card .meta{color:var(--muted);font-size:13px;margin:2px 0 6px}
+.card button.more{border:0;background:none;padding:0;color:var(--accent);font-weight:700;font-size:13px;min-height:28px}
+.ov{position:absolute;left:0;top:0}
+.ov>*{position:absolute}
+.picking .ov{pointer-events:none}
+.gpin{width:0;height:0;cursor:pointer}
+.gpin i{position:absolute;left:0;top:0;border-radius:50%;transform:translate(-50%,-50%)}
+.gpin .glow{opacity:.3;filter:blur(3px);pointer-events:none}
+.gpin .dot{border:2px solid #fff;opacity:.95;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.gpin.sel .dot{border:3px solid #16202b}
+.gpin.off{pointer-events:none}.gpin.off .dot{opacity:.12;box-shadow:none}
+.gpin .lbl{position:absolute;left:0;transform:translateX(-50%);white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;font:600 12px "Public Sans",sans-serif;color:#16202b;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff;pointer-events:none}
+.aerial .gpin .lbl{color:#fff;text-shadow:0 0 2px #000,0 0 3px rgba(0,0,0,.8)}
+.gtemp{width:0;height:0}.gtemp:after{content:"";position:absolute;width:20px;height:20px;left:-13px;top:-13px;border-radius:50%;background:rgba(232,89,12,.25);border:3px solid #e8590c}
+.gvtx{width:0;height:0}.gvtx:after{content:"";position:absolute;width:10px;height:10px;left:-7px;top:-7px;border-radius:50%;background:#fff;border:2px solid #e8590c}
+.gtip{transform:translate(-50%,calc(-100% - 14px));background:#fff;color:var(--ink);font:600 13px "Public Sans",sans-serif;padding:6px 10px;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.18);white-space:nowrap;pointer-events:none}
+.gcard{transform:translate(-50%,calc(-100% - 16px));width:270px;background:#fff;color:var(--ink);border-radius:12px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.22);font:400 13px/1.45 "Public Sans",sans-serif;cursor:default}
+.gcard:after{content:"";position:absolute}
+.gcard .x{position:absolute;width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.9);border:0;top:6px;right:6px;font-size:18px;line-height:1;z-index:1}
+.card img,.gcard img{display:block;width:100%;height:150px;object-fit:cover}
+.gcard .cb{padding:10px 14px 12px}
+.gcard b{display:block;font-size:16px;line-height:1.25}
+.gcard .meta{color:var(--muted);font-size:13px;margin:2px 0 6px}
+.gcard button.more{border:0;background:none;padding:0;color:var(--accent);font-weight:700;font-size:13px;min-height:28px}
+.auth{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;color:var(--muted)}
+.auth button{border:1px solid var(--line);background:#fff;border-radius:8px;min-height:32px;padding:0 12px;font-weight:600;color:var(--ink)}
+#signin{background:var(--ink);color:#fff;border-color:var(--ink)}
+.signedin #signin,.signedin .needsign,body:not(.signedin) #signout,body:not(.signedin) .onlysigned{display:none}
+#d-photo{display:block;width:calc(100% + 36px);margin:-18px -18px 14px;height:220px;object-fit:cover;background:var(--panel2)}
+#d-photo[hidden]{display:none}
+.photobox{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:center}
+.photobox img{width:96px;height:72px;object-fit:cover;border-radius:8px;background:var(--panel2);display:block}
+.photobox .ph{width:96px;height:72px;border-radius:8px;border:1px dashed var(--line);display:grid;place-items:center;color:var(--muted);font-size:12px;text-align:center}
+.photobox .btns{display:flex;flex-wrap:wrap;gap:6px}
+.sample{font-size:12px;color:var(--muted);padding:0 18px 8px;margin:0}
+#mobtoggle{display:none}
+@media(max-width:820px){
+ #left{top:auto;left:8px;right:8px;width:auto;bottom:8px;height:46vh}
+ #left.min{height:auto}#left.min .tools,#left.min .listhead,#left.min #list,#left.min .sample,#left.min .stats{display:none}
+ #right{left:8px;right:8px;width:auto;top:auto;bottom:8px;height:78vh;transform:translateY(110%)}
+ #right.open{transform:none}
+ #presets{top:10px;bottom:auto}
+ #mobtoggle{display:block;position:absolute;right:14px;top:14px;border:0;background:var(--panel2);border-radius:8px;min-height:34px;padding:0 10px;font-size:13px}
+ .head{position:relative}
+ h1{font-size:20px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map" aria-label="Map of Dallas-Fort Worth development projects"></div>
+<div id="loading">Loading map…</div>
+
+<section class="panel" id="left" aria-label="Projects">
+  <div class="head">
+    <h1>DFW development tracker</h1>
+    <div style="color:var(--muted);font-size:13px;margin-top:4px">Development and infrastructure in DFW</div>
+    <button id="mobtoggle" type="button">Hide list</button>
+    <div class="auth"><button id="signin" type="button">Sign in with Google</button><span class="needsign">to see and edit your projects</span><button id="signout" type="button">Sign out</button></div>
+    <div class="stats">
+      <div><b id="s-n">0</b><span>projects</span></div>
+      <div><b id="s-uc">0</b><span>under construction</span></div>
+      <div><b id="s-cost">$0</b><span>tracked</span></div>
+    </div>
+  </div>
+  <div class="tools">
+    <div class="seg three" role="group" aria-label="Project kind" id="kinds">
+      <button type="button" data-k="" aria-pressed="true">All</button>
+      <button type="button" data-k="dev" aria-pressed="false">Development</button>
+      <button type="button" data-k="infra" aria-pressed="false">Infrastructure</button>
+    </div>
+    <div class="seg" role="group" aria-label="Color pins by">
+      <button type="button" id="m-status" aria-pressed="true">Status</button>
+      <button type="button" id="m-money" aria-pressed="false">Money</button>
+    </div>
+    <input id="q" type="search" placeholder="Search projects, cities, developers" aria-label="Search">
+    <div class="chips" id="chips"></div>
+    <div class="row">
+      <select id="sort" aria-label="Sort">
+        <option value="status">Sort by status</option>
+        <option value="cost">Sort by cost</option>
+        <option value="opening">Sort by opening</option>
+        <option value="updated">Recently updated</option>
+        <option value="name">Sort by name</option>
+      </select>
+      <select id="cityf" aria-label="City"><option value="">All cities</option></select>
+    </div>
+    <label class="check"><input type="checkbox" id="inview"> Only projects in view</label>
+  </div>
+  <div class="listhead"><span id="count"></span></div>
+  <ul id="list"></ul>
+  <p class="sample" id="samplenote" hidden>Starter projects are examples with linked sources. Edit or delete them any time.</p>
+  <div class="foot">
+    <button class="btn primary grow" id="addbtn" type="button">Add project</button>
+    <button class="btn onlysigned" id="copyjson" type="button" title="Download all projects as a file">Backup</button>
+    <button class="btn onlysigned" id="importbtn" type="button" title="Add projects from a backup file">Import</button><input id="importfile" type="file" accept="application/json,.json" hidden>
+  </div>
+</section>
+
+<section class="panel" id="right" aria-label="Project details">
+  <button class="close" type="button" id="closeR" aria-label="Close">×</button>
+  <div class="scroll" id="v-detail">
+    <img id="d-photo" alt="" hidden>
+    <span class="badge" id="d-status"></span>
+    <h2 id="d-name"></h2>
+    <p id="d-where"></p>
+    <dl class="facts" id="d-facts"></dl>
+    <p id="d-desc"></p>
+    <h3>Sources</h3>
+    <ul id="d-sources"></ul>
+    <div class="actions">
+      <button class="btn" type="button" id="d-edit">Edit</button>
+      <button class="btn" type="button" id="d-zoom">Zoom to</button>
+      <button class="btn danger" type="button" id="d-del">Delete</button>
+    </div>
+    <div id="confirm">
+      <p style="margin:0 0 8px">Delete this project? This can't be undone.</p>
+      <div class="actions" style="margin:0">
+        <button class="btn danger" type="button" id="d-delyes">Delete</button>
+        <button class="btn" type="button" id="d-delno">Keep</button>
+      </div>
+    </div>
+  </div>
+  <div class="scroll" id="v-form" hidden>
+    <h2 id="f-title" style="margin:4px 40px 0 0;font-size:24px">Add project</h2>
+    <form id="form" autocomplete="off">
+      <label for="f-name">Name</label>
+      <input id="f-name" required>
+      <div class="row">
+        <div><label for="f-status">Status</label><select id="f-status"></select></div>
+        <div><label for="f-type">Type</label>
+          <select id="f-type"><option>Mixed-use</option><option>Residential</option><option>Office</option><option>Hotel</option><option>Retail</option><option>Civic</option><option>Highway &amp; roads</option><option>Transit</option><option>Parks &amp; trails</option><option>Infrastructure</option><option>Sports &amp; entertainment</option><option>Industrial</option><option>Education</option><option>Healthcare</option><option>Other</option></select></div>
+      </div>
+      <div class="row">
+        <div><label for="f-city">City</label><input id="f-city" placeholder="Dallas"></div>
+        <div><label for="f-hood">Neighborhood</label><input id="f-hood" placeholder="Deep Ellum"></div>
+      </div>
+      <label for="f-coords">Location (lat, lng)</label>
+      <div class="row">
+        <input id="f-coords" placeholder="32.7767, -96.7970" inputmode="decimal">
+        <button class="btn" type="button" id="f-pick">Pick on map</button>
+      </div>
+      <div class="hint">Paste from Google Maps (right-click a spot, then click the numbers) or pick on the map.</div>
+      <label>Shape on the map</label>
+      <div class="seg three" role="group" aria-label="Shape" id="f-shape" style="margin-bottom:6px">
+        <button type="button" data-s="pin" aria-pressed="true">Pin only</button>
+        <button type="button" data-s="area" aria-pressed="false">Perimeter</button>
+        <button type="button" data-s="route" aria-pressed="false">Route</button>
+      </div>
+      <div class="btns" id="f-drawrow" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center" hidden><button class="btn" type="button" id="f-draw">Draw</button><button class="btn" type="button" id="f-noroute" hidden>Clear</button><span class="hint" id="f-routeinfo" style="margin:0"></span></div>
+      <div class="hint" id="f-shapehint">A pin marks the spot. Use Perimeter to outline a site, or Route for a highway, road, rail line or trail.</div>
+      <div class="row">
+        <div><label for="f-cost">Cost ($ millions)</label><input id="f-cost" inputmode="decimal" placeholder="450"></div>
+        <div><label for="f-start">Construction start</label><input id="f-start" placeholder="Q1 2027"></div>
+      </div>
+      <div class="row">
+        <div><label for="f-open">Opening / completion</label><input id="f-open" placeholder="2027 or Q3 2027"></div>
+      </div>
+      <div class="row">
+        <div><label for="f-floors">Floors</label><input id="f-floors" inputmode="numeric"></div>
+        <div><label for="f-units">Units / rooms</label><input id="f-units" inputmode="numeric"></div>
+      </div>
+      <div class="row">
+        <div><label for="f-sqft">Square feet</label><input id="f-sqft" inputmode="numeric"></div>
+        <div><label for="f-dev">Developer</label><input id="f-dev"></div>
+      </div>
+      <label for="f-photo">Photo</label>
+      <div class="photobox"><div id="f-prev"><div class="ph">No photo</div></div>
+        <div class="btns"><label class="btn" for="f-photo" style="display:inline-flex;align-items:center;margin:0;color:var(--ink)">Choose photo</label><input id="f-photo" type="file" accept="image/*" hidden><button class="btn" type="button" id="f-nophoto" hidden>Remove</button></div></div>
+      <div class="hint" id="f-photohint">A rendering or site photo. It shows on the map card, in the list and in the details.</div>
+      <label for="f-desc">Notes</label>
+      <textarea id="f-desc"></textarea>
+      <label>Sources</label>
+      <div id="f-sources"></div>
+      <button class="btn" type="button" id="f-addsrc">Add source</button>
+      <div class="actions"><button class="btn primary" type="submit" id="f-save">Save project</button><button class="btn" type="button" id="f-cancel">Cancel</button></div>
+    </form>
+  </div>
+</section>
+
+<div id="presets">
+  <button type="button" data-p="metro">Metro</button>
+  <button type="button" data-p="dallas">Downtown Dallas</button>
+  <button type="button" data-p="fw">Downtown Fort Worth</button>
+  <span class="sep"></span>
+  <button type="button" id="b-map" aria-pressed="true">Map</button>
+  <button type="button" id="b-aer" aria-pressed="false">Aerial</button>
+</div>
+<div id="pickbar"><span id="picktext">Click the map to place the pin</span><button type="button" id="pickundo" hidden>Undo</button><button type="button" id="pickcancel">Cancel</button></div>
+<div id="toast" role="status"></div>
+
+<script src="config.js"></script>
+<script type="module">
+import{initializeApp,getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged,getFirestore,collection,doc,onSnapshot,setDoc,deleteDoc,getDoc,writeBatch,getStorage,ref,uploadBytes,getDownloadURL}from'./vendor/firebase.js';
+const STATUSES=[['Under construction','#e8590c'],['Approved','#1c7ed6'],['Proposed','#7048e8'],['On hold','#e0a100'],['Complete','#2b8a3e']];
+const SC=Object.fromEntries(STATUSES);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const photoURL=p=>p&&typeof p.photo==='string'&&/^https:\/\//.test(p.photo)?p.photo:'';
+const fmtCost=m=>{m=Number(m);if(!m||isNaN(m)||m<=0)return'';return m>=1000?'$'+(m/1000).toFixed(m>=10000?0:1).replace(/\.0$/,'')+'B':'$'+Math.round(m)+'M'};
+const toast=msg=>{const t=$('toast');t.textContent=msg;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2800)};
+
+
+/* ---------- Google map ---------- */
+const CFG=window.TRACKER_CONFIG;
+const ZOFF=1; // Google zoom = old map zoom + 1
+const HOME={lat:32.84,lng:-97.03,zoom:10};
+const MAPSTYLE=[
+ {elementType:'geometry',stylers:[{color:'#f2f1ee'}]},
+ {elementType:'labels.text.fill',stylers:[{color:'#6b6b6b'}]},
+ {elementType:'labels.text.stroke',stylers:[{color:'#ffffff'}]},
+ {featureType:'administrative.locality',elementType:'labels.text.fill',stylers:[{color:'#2f3640'}]},
+ {featureType:'administrative.neighborhood',elementType:'labels.text.fill',stylers:[{color:'#8a7f72'}]},
+ {featureType:'poi',stylers:[{visibility:'off'}]},
+ {featureType:'poi.park',stylers:[{visibility:'on'}]},
+ {featureType:'poi.park',elementType:'geometry',stylers:[{color:'#dcebd3'}]},
+ {featureType:'poi.park',elementType:'labels',stylers:[{visibility:'off'}]},
+ {featureType:'landscape.man_made',elementType:'geometry',stylers:[{color:'#ebe9e4'}]},
+ {featureType:'road',elementType:'geometry',stylers:[{color:'#ffffff'}]},
+ {featureType:'road',elementType:'labels.icon',stylers:[{visibility:'off'}]},
+ {featureType:'road.arterial',elementType:'geometry',stylers:[{color:'#fdf3d8'}]},
+ {featureType:'road.highway',elementType:'geometry.fill',stylers:[{color:'#f7c27e'}]},
+ {featureType:'road.highway',elementType:'geometry.stroke',stylers:[{color:'#eab46f'}]},
+ {featureType:'road.highway.controlled_access',elementType:'geometry.fill',stylers:[{color:'#f7c27e'}]},
+ {featureType:'transit',stylers:[{visibility:'simplified'}]},
+ {featureType:'transit.station',stylers:[{visibility:'off'}]},
+ {featureType:'transit.line',elementType:'geometry',stylers:[{color:'#d6d3cc'}]},
+ {featureType:'water',elementType:'geometry',stylers:[{color:'#a9d4ec'}]},
+ {featureType:'water',elementType:'labels.text.fill',stylers:[{color:'#4a7ea0'}]}];
+const AERSTYLE=[{featureType:'poi',stylers:[{visibility:'off'}]},{featureType:'transit',stylers:[{visibility:'off'}]},
+ {featureType:'road',elementType:'geometry',stylers:[{visibility:'off'}]},{featureType:'road.highway',elementType:'geometry',stylers:[{visibility:'on'},{color:'#ffffff'},{weight:.5}]},{featureType:'road',elementType:'labels.icon',stylers:[{visibility:'off'}]}];
+let map=null,G=null;
+window.gm_authFailure=()=>{const l=$('loading')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'loading'}));l.textContent='Google Maps refused the map key for this address. Your project list still works.'};
+try{
+ await new Promise((res,rej)=>{window.__gmReady=res;const s=document.createElement('script');s.src=`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(CFG.mapsKey)}&v=weekly&loading=async&callback=__gmReady`;s.async=true;s.onerror=rej;document.head.append(s);setTimeout(()=>rej(new Error('timeout')),20000)});
+ G=google.maps;
+ map=new G.Map($('map'),{center:{lat:HOME.lat,lng:HOME.lng},zoom:HOME.zoom,minZoom:8,maxZoom:20,styles:MAPSTYLE,clickableIcons:false,gestureHandling:'greedy',mapTypeControl:false,fullscreenControl:false,streetViewControl:true,
+  streetViewControlOptions:{position:G.ControlPosition.RIGHT_TOP},zoomControlOptions:{position:G.ControlPosition.RIGHT_TOP},rotateControl:false,tilt:0,
+  restriction:{latLngBounds:{north:34.05,south:31.9,west:-98.6,east:-95.5},strictBounds:false}});
+}catch(err){map=null;const l=$('loading');if(l)l.textContent='The map could not load. Your project list still works.'}
+const setCursor=c=>{document.body.classList.toggle('picking',!!c);if(map)map.setOptions({draggableCursor:c||null})};
+let aerialOn=false;
+function setAerial(on){aerialOn=on;$('b-map').setAttribute('aria-pressed',!on);$('b-aer').setAttribute('aria-pressed',on);document.body.classList.toggle('aerial',on);try{localStorage.setItem('dfw-aerial',on?'1':'')}catch{}
+ if(!map)return;map.setOptions({mapTypeId:on?'hybrid':'roadmap',styles:on?AERSTYLE:MAPSTYLE});if(on&&map.getZoom()<10)map.setZoom(11)}
+$('b-map').onclick=()=>setAerial(false);$('b-aer').onclick=()=>setAerial(true);
+const PRESETS={metro:HOME,dallas:{lat:32.785,lng:-96.800,zoom:15},fw:{lat:32.753,lng:-97.333,zoom:15}};
+$('presets').onclick=e=>{const b=e.target.closest('button[data-p]');if(b&&map){const p=PRESETS[b.dataset.p];map.panTo({lat:p.lat,lng:p.lng});map.setZoom(p.zoom)}};
+
+/* ---------- state ---------- */
+let projects=[],db=null,selected=null,editing=null,picking=false,mode='status',ready=false;
+const filters={q:'',status:new Set(STATUSES.map(s=>s[0])),city:'',sort:'status',inview:false,kind:''};
+const INFRA=new Set(['Infrastructure','Highway & roads','Transit','Parks & trails']);
+const isInfra=p=>INFRA.has(p.type)||(Array.isArray(p.path)&&p.path.length>1);
+$('kinds').onclick=e=>{const b=e.target.closest('button');if(!b)return;filters.kind=b.dataset.k;for(const x of $('kinds').children)x.setAttribute('aria-pressed',x===b);render()};
+$('chips').innerHTML=STATUSES.map(([k,c])=>`<button type="button" class="chip" aria-pressed="true" data-s="${k}"><i style="background:${c}"></i>${k}</button>`).join('');
+$('f-status').innerHTML=STATUSES.map(s=>`<option>${s[0]}</option>`).join('');
+$('chips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;const k=b.dataset.s;filters.status.has(k)?filters.status.delete(k):filters.status.add(k);b.setAttribute('aria-pressed',filters.status.has(k));render()};
+$('q').oninput=e=>{filters.q=e.target.value.toLowerCase();render()};
+$('sort').onchange=e=>{filters.sort=e.target.value;render()};
+$('cityf').onchange=e=>{filters.city=e.target.value;render()};
+$('inview').onchange=e=>{filters.inview=e.target.checked;render()};
+const setMode=m=>{mode=m;$('m-status').setAttribute('aria-pressed',m==='status');$('m-money').setAttribute('aria-pressed',m==='money');paintPins();renderList()};
+$('m-status').onclick=()=>setMode('status');$('m-money').onclick=()=>setMode('money');
+$('mobtoggle').onclick=()=>{const l=$('left');l.classList.toggle('min');$('mobtoggle').textContent=l.classList.contains('min')?'Show list':'Hide list'};
+
+const ORDER=['Under construction','Approved','Proposed','On hold','Complete'];
+const yearOf=s=>{const m=String(s||'').match(/(20\d\d)/);return m?+m[1]:9999};
+const sorters={status:(a,b)=>ORDER.indexOf(a.status)-ORDER.indexOf(b.status)||(b.cost||0)-(a.cost||0),cost:(a,b)=>(b.cost||0)-(a.cost||0),opening:(a,b)=>yearOf(a.opening)-yearOf(b.opening),updated:(a,b)=>(b.updated||0)-(a.updated||0),name:(a,b)=>String(a.name).localeCompare(String(b.name))};
+const matches=p=>{if(!filters.status.has(p.status||'Proposed'))return false;if(filters.kind&&(filters.kind==='infra')!==isInfra(p))return false;if(filters.city&&p.city!==filters.city)return false;
+ if(filters.q&&![p.name,p.city,p.neighborhood,p.developer,p.type].join(' ').toLowerCase().includes(filters.q))return false;
+ if(filters.inview&&ready){const b=map&&map.getBounds();if(b&&!b.contains({lat:+p.lat,lng:+p.lng})&&![...(p.path||[]),...(p.area||[])].some(q=>b.contains(LL(q))))return false}return true};
+const moneyColor=c=>!c?'#8a96a3':c>=1000?'#d6336c':c>=250?'#fd7e14':c>=50?'#fab005':'#40c057';
+
+
+/* ---------- pins, shapes, cards ---------- */
+const mid=p=>Array.isArray(p.area)&&p.area.length>2?[p.area.reduce((t,q)=>t+q[0],0)/p.area.length,p.area.reduce((t,q)=>t+q[1],0)/p.area.length]:Array.isArray(p.path)&&p.path.length>1?p.path[Math.floor(p.path.length/2)]:[+p.lng,+p.lat];
+const LL=q=>({lat:+q[1],lng:+q[0]});
+const colorOf=p=>mode==='status'?(SC[p.status]||'#7048e8'):moneyColor(+p.cost);
+const lerp=(x,pts)=>{if(x<=pts[0][0])return pts[0][1];for(let i=1;i<pts.length;i++)if(x<=pts[i][0]){const[a,b]=[pts[i-1],pts[i]];return a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0])}return pts[pts.length-1][1]};
+const zoomNow=()=>map?map.getZoom()-ZOFF:10;
+const pinR=p=>mode==='money'?lerp(Math.sqrt(+p.cost||0),[[0,6],[10,8],[30,14],[100,28]]):lerp(zoomNow(),[[8,6.5],[13,9],[16,12]]);
+// a layer of DOM elements anchored to map coordinates
+let Layer=null;
+if(map){Layer=class extends G.OverlayView{constructor(pane){super();this.pane=pane;this.div=document.createElement('div');this.div.className='ov '+pane;this.items=[];this.setMap(map)}
+ onAdd(){this.getPanes()[this.pane].appendChild(this.div)}
+ onRemove(){this.div.remove()}
+ draw(){const pr=this.getProjection();if(!pr)return;for(const it of this.items){const pt=pr.fromLatLngToDivPixel(new G.LatLng(it.ll));if(pt){it.el.style.left=Math.round(pt.x)+'px';it.el.style.top=Math.round(pt.y)+'px'}}}
+ put(items){this.items=items;this.div.replaceChildren(...items.map(i=>i.el));this.draw()}}}
+const pinLayer=Layer?new Layer('overlayMouseTarget'):null;
+const popLayer=Layer?new Layer('floatPane'):null;
+if(pinLayer)G.OverlayView.preventMapHitsAndGesturesFrom(pinLayer.div);
+if(popLayer)G.OverlayView.preventMapHitsAndGesturesFrom(popLayer.div);
+let shapes=[];
+const tip={el:null,show(ll,text){if(!popLayer)return;const el=document.createElement('div');el.className='gtip';el.textContent=text;this.el={ll,el};popLayer.put([...(card.it?[card.it]:[]),this.el])},
+ hide(){if(this.el&&popLayer){this.el=null;popLayer.put(card.it?[card.it]:[])}}};
+const card={it:null,isOpen(){return!!this.it},remove(){if(!this.it)return;this.it=null;if(popLayer)popLayer.put([]);}};
+function showCard(p,at){if(!popLayer)return;const el=document.createElement('div');el.className='gcard';const ph=photoURL(p);
+ el.innerHTML=`<button type="button" class="x" aria-label="Close">×</button>${ph?`<img src="${esc(ph)}" alt="">`:''}<div class="cb"><span class="pill" style="background:${SC[p.status]||'#7048e8'}">${esc(p.status||'Proposed')}</span><b style="margin-top:6px">${esc(p.name)}</b><div class="meta">${esc([p.neighborhood,p.city].filter(Boolean).join(' · '))}${p.opening?' · Opening '+esc(p.opening):''}${p.cost?' · '+esc(fmtCost(p.cost)):''}</div><button class="more" type="button">View details →</button></div>`;
+ el.querySelector('.more').onclick=()=>{card.remove();openDetail(p.id,false)};el.querySelector('.x').onclick=()=>card.remove();
+ tip.el=null;card.it={ll:at||{lat:+p.lat,lng:+p.lng},el};popLayer.put([card.it]);selected=p.id;render();
+ // keep the card on screen, clear of the side panels
+ requestAnimationFrame(()=>{const r=el.getBoundingClientRect(),pd=padding(12);if(!r.width)return;let dx=0,dy=0;
+  if(r.top<pd.top)dy=r.top-pd.top;else if(r.bottom>innerHeight-pd.bottom)dy=r.bottom-(innerHeight-pd.bottom);
+  const L=$('right').classList.contains('open')?pd.left:pd.left,R=$('right').classList.contains('open')?pd.right:12;
+  if(r.left<L)dx=r.left-L;else if(r.right>innerWidth-R)dx=r.right-(innerWidth-R);
+  if(dx||dy)map.panBy(dx,dy)})}
+function paintPins(){renderPins()}
+function renderPins(){if(!map)return;
+ const vis=new Set(projects.filter(matches).map(p=>p.id));const z=zoomNow();
+ // pins
+ const items=[];
+ for(const p of [...projects].sort((a,b)=>(+a.cost||0)-(+b.cost||0))){if(!isFinite(p.lat)||!isFinite(p.lng))continue;const on=vis.has(p.id),sel=p.id===selected,c=colorOf(p),r=pinR(p);
+  const el=document.createElement('div');el.className='gpin'+(on?'':' off')+(sel?' sel':'');
+  el.innerHTML=`${on?`<i class="glow" style="width:${r*3.2}px;height:${r*3.2}px;background:${c}"></i>`:''}<i class="dot" style="width:${r*2}px;height:${r*2}px;background:${c}"></i>${on&&z>=12.5?`<span class="lbl">${esc(p.name)}</span>`:''}`;
+  el.querySelector('.lbl')?.style.setProperty('top',(r+4)+'px');
+  if(on){el.onclick=e=>{e.stopPropagation();if(picking){return}showCard(p)};el.onmouseenter=()=>{if(!card.isOpen()&&!picking)tip.show({lat:+p.lat,lng:+p.lng},p.name)};el.onmouseleave=()=>tip.hide()}
+  items.push({ll:{lat:+p.lat,lng:+p.lng},el})}
+ if(tempPin){const el=document.createElement('div');el.className='gtemp';items.push({ll:{lat:tempPin[0],lng:tempPin[1]},el})}
+ const pinItems=items;
+ // routes and perimeters
+ for(const s of shapes)s.setMap(null);shapes=[];
+ const w=lerp(z,[[8,4.5],[14,9]]),wc=lerp(z,[[8,6],[14,12]]);
+ const hover=(o,p)=>{o.addListener('mousemove',e=>{if(!card.isOpen()&&!picking)tip.show({lat:e.latLng.lat(),lng:e.latLng.lng()},p.name)});o.addListener('mouseout',()=>tip.hide());
+  o.addListener('click',e=>{if(picking){mapClick(e.latLng);return}showCard(p,{lat:e.latLng.lat(),lng:e.latLng.lng()})})};
+ for(const p of projects){const on=vis.has(p.id),sel=p.id===selected,c=colorOf(p);
+  if(Array.isArray(p.area)&&p.area.length>2){const o=new G.Polygon({map,paths:p.area.map(LL),strokeColor:c,strokeWeight:sel?3.5:2,strokeOpacity:on?1:.2,fillColor:c,fillOpacity:on?(sel?.35:.22):.06,clickable:on,zIndex:1});if(on)hover(o,p);shapes.push(o)}
+  if(Array.isArray(p.path)&&p.path.length>1){const path=p.path.map(LL);
+   shapes.push(new G.Polyline({map,path,strokeColor:sel?'#16202b':'#ffffff',strokeWeight:wc,strokeOpacity:on?.9:.15,clickable:false,zIndex:2}));
+   const o=new G.Polyline({map,path,strokeColor:c,strokeWeight:w,strokeOpacity:on?1:.15,clickable:on,zIndex:3});if(on)hover(o,p);shapes.push(o)}}
+ // what is being drawn
+ const tp=[];
+ if(editing&&pathPts.length){const path=pathPts.map(LL);
+  if(drawKind==='area'&&pathPts.length>2)shapes.push(new G.Polygon({map,paths:path,strokeOpacity:0,fillColor:'#e8590c',fillOpacity:.15,clickable:false,zIndex:4}));
+  shapes.push(new G.Polyline({map,path:drawKind==='area'&&pathPts.length>2?[...path,path[0]]:path,strokeOpacity:0,clickable:false,zIndex:5,icons:[{icon:{path:'M 0,-1 0,1',strokeOpacity:1,strokeColor:'#e8590c',strokeWeight:3,scale:2},offset:'0',repeat:'10px'}]}));
+  for(const q of pathPts){const el=document.createElement('div');el.className='gvtx';tp.push({ll:LL(q),el})}}
+ pinLayer.put([...pinItems,...tp])}
+function mapClick(ll){const lat=ll.lat(),lng=ll.lng();
+ if(picking==='draw'){pathPts.push([+lng.toFixed(5),+lat.toFixed(5)]);routeInfo();renderPins();return}
+ if(picking){finishPick(lat,lng);return}
+ card.remove()}
+if(map){map.addListener('click',e=>mapClick(e.latLng));
+ let zt;map.addListener('zoom_changed',()=>{clearTimeout(zt);zt=setTimeout(renderPins,60)});
+ map.addListener('idle',()=>{if(filters.inview)render()});
+ G.event.addListenerOnce(map,'tilesloaded',()=>$('loading')?.remove());
+ ready=true;try{if(localStorage.getItem('dfw-aerial'))setAerial(true)}catch{}}
+
+/* ---------- list & stats ---------- */
+function renderList(){const vis=projects.filter(matches).sort(sorters[filters.sort]);
+ $('list').innerHTML=vis.length?vis.map(p=>{const c=mode==='money'?moneyColor(+p.cost):SC[p.status]||'#a78bfa';const ph=photoURL(p);const sc=SC[p.status]||'#7048e8';return`<li><button type="button" data-id="${esc(p.id)}"${p.id===selected?' class="sel"':''}>${ph?`<img class="thumb" src="${esc(ph)}" alt="" loading="lazy">`:`<span class="thumb none"><i style="background:${c}"></i></span>`}<b>${esc(p.name)}</b><span class="c">${esc(fmtCost(p.cost))}</span><small>${esc([p.neighborhood,p.city].filter(Boolean).join(' · ')||p.type||'')}${p.start&&/Approved|Proposed|On hold/.test(p.status)?'<br>Starts '+esc(p.start):''}${p.opening?'<br>Opening '+esc(p.opening):''}<br><span class="pill" style="background:${sc}">${esc(p.status||'Proposed')}</span></small></button></li>`}).join(''):`<li class="empty">${projects.length?'No projects match these filters.':'No projects yet. Click “Add project” to pin your first one.'}</li>`;
+ $('count').textContent=`${vis.length} of ${projects.length} projects`}
+function render(){renderList();renderPins();
+ $('s-n').textContent=projects.length;$('s-uc').textContent=projects.filter(p=>p.status==='Under construction').length;
+ $('s-cost').textContent=fmtCost(projects.reduce((t,p)=>t+(+p.cost||0),0))||'$0';
+ const cities=[...new Set(projects.map(p=>p.city).filter(Boolean))].sort();const cf=$('cityf'),cur=cf.value;
+ cf.innerHTML='<option value="">All cities</option>'+cities.map(c=>`<option>${esc(c)}</option>`).join('');cf.value=cities.includes(cur)?cur:'';
+ $('samplenote').hidden=!projects.some(p=>p.sample);
+ if(selected&&!$('v-detail').hidden){const p=projects.find(x=>x.id===selected);p?fillDetail(p):closeRight()}}
+$('list').onclick=e=>{const b=e.target.closest('button[data-id]');if(b)openDetail(b.dataset.id,true)};
+
+/* ---------- detail ---------- */
+function openRight(view){$('v-detail').hidden=view!=='detail';$('v-form').hidden=view!=='form';$('right').classList.add('open');$('confirm').classList.remove('on')}
+function closeRight(){$('right').classList.remove('open');if(location.hash)history.replaceState(null,'',location.pathname+location.search);selected=null;editing=null;tempPin=null;cancelPick();render()}
+$('closeR').onclick=closeRight;
+function openDetail(id,fly){const p=projects.find(x=>x.id===id);if(!p)return;selected=id;editing=null;tempPin=null;fillDetail(p);openRight('detail');render();
+ if(fly)flyToProject(p,14);history.replaceState(null,'','#'+p.id);$('v-detail').scrollTop=0}
+function flyToProject(p,z){if(!map)return;const sh=Array.isArray(p.area)&&p.area.length>2?p.area:Array.isArray(p.path)&&p.path.length>1?p.path:null;
+ if(sh){const b=new G.LatLngBounds();sh.forEach(q=>b.extend(LL(q)));map.fitBounds(b,padding(60));G.event.addListenerOnce(map,'idle',()=>{if(map.getZoom()>16)map.setZoom(16)})}
+ else if(isFinite(p.lat)){const want=Math.max(map.getZoom(),z+ZOFF);if(want!==map.getZoom())map.setZoom(want);panToPadded(+p.lat,+p.lng)}}
+function panToPadded(lat,lng){if(!map)return;const pd=padding();map.setCenter({lat,lng});map.panBy(-(pd.left-pd.right)/2,-(pd.top-pd.bottom)/2)}
+const padding=(m=20)=>{if(innerWidth<=820)return{bottom:innerHeight*.5,top:m,left:m,right:m};let l=400+m,r=($('right').classList.contains('open')?420:0)+m;const k=Math.min(1,(innerWidth-160)/(l+r));return{left:l*k,right:r*k,top:m+20,bottom:m+60}};
+function fillDetail(p){const c=SC[p.status]||'#a78bfa';
+ $('d-status').innerHTML=`<i class="dot" style="background:${c}"></i>`;$('d-status').append(p.status||'Proposed');
+ const ph=photoURL(p);$('d-photo').hidden=!ph;if(ph)$('d-photo').src=ph;else $('d-photo').removeAttribute('src');
+ $('d-name').textContent=p.name;$('d-where').textContent=[p.type,p.neighborhood,p.city].filter(Boolean).join(' · ');
+ const facts=[['Cost',fmtCost(p.cost)],[p.status==='Complete'||p.status==='Under construction'?'Started':'Construction start',p.start],['Opening',p.opening],['Floors',p.floors],['Units / rooms',p.units?Number(p.units).toLocaleString():''],['Square feet',p.sqft?Number(p.sqft).toLocaleString():''],['Developer',p.developer,'wide']].filter(f=>f[1]);
+ $('d-facts').innerHTML=facts.map(f=>`<div${f[2]?' class="wide"':''}><dt>${f[0]}</dt><dd>${esc(f[1])}</dd></div>`).join('');
+ $('d-desc').textContent=p.description||'';
+ const src=(p.sources||[]).filter(s=>s&&s.url);
+ $('d-sources').innerHTML=src.length?src.map(s=>{let host='';try{host=new URL(s.url).hostname.replace(/^www\./,'')}catch{}
+  return/^https:\/\//i.test(s.url)?`<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label||host||s.url)}<small>${esc(host)}</small></a></li>`:`<li><span>${esc(s.label||s.url)}<small>${esc(s.url)}</small></span></li>`}).join(''):'<li style="color:var(--muted)">No sources yet.</li>'}
+$('d-zoom').onclick=()=>{const p=projects.find(x=>x.id===selected);if(p)flyToProject(p,16)};
+$('d-del').onclick=()=>$('confirm').classList.add('on');
+$('d-delno').onclick=()=>$('confirm').classList.remove('on');
+$('d-delyes').onclick=async()=>{const id=selected;try{if(db)await db.doc('projects/'+id).delete();projects=projects.filter(p=>p.id!==id);toast('Project deleted');closeRight()}catch(err){toast('Could not delete: '+(err?.message||err))}};
+
+/* ---------- form ---------- */
+let pathPts=[],tempPin=null,photoId=null,uploading=false;
+let drawKind='pin';
+function setShape(k){drawKind=k;for(const b of $('f-shape').children)b.setAttribute('aria-pressed',b.dataset.s===k);$('f-drawrow').hidden=k==='pin';routeInfo();renderPins()}
+let switchTo=null;
+$('f-shape').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.s===drawKind)return;if(pathPts.length&&switchTo!==b.dataset.s){switchTo=b.dataset.s;toast('Click again to switch. This clears what you drew.');return}switchTo=null;pathPts=[];cancelPick();setShape(b.dataset.s)};
+function routeInfo(){const n=pathPts.length,a=drawKind==='area';$('f-routeinfo').textContent=n?`${n} points${a&&n<3?' (need at least 3)':''}`:(a?'Click Draw, then click each corner':'Click Draw, then click along the road');$('f-noroute').hidden=!n;$('f-draw').textContent=n?'Keep drawing':(a?'Draw perimeter':'Draw route');$('pickundo').hidden=picking!=='draw'||!n}
+$('f-noroute').onclick=()=>{pathPts=[];routeInfo();renderPins()};
+$('f-draw').onclick=()=>{picking='draw';setCursor('crosshair');$('picktext').textContent=drawKind==='area'?'Click each corner of the site, then press Done':'Click along the road to trace it, then press Done';$('pickcancel').textContent='Done';$('pickbar').classList.add('on');routeInfo();renderPins();if(innerWidth<=820)$('right').classList.remove('open')};
+$('pickundo').onclick=()=>{pathPts.pop();routeInfo();renderPins()};
+function showPrev(){const u=photoId||'';$('f-prev').innerHTML=u?`<img src="${esc(u)}" alt="">`:'<div class="ph">No photo</div>';$('f-nophoto').hidden=!photoId}
+$('f-nophoto').onclick=()=>{photoId=null;showPrev()};
+const shrink=f=>new Promise(res=>{if(!/^image\/(jpeg|png|webp)$/.test(f.type)){res(f);return}const i=new Image();const u=URL.createObjectURL(f);
+ i.onload=()=>{const m=1800,k=Math.min(1,m/Math.max(i.width,i.height));if(k===1&&f.size<1.5e6){URL.revokeObjectURL(u);res(f);return}
+  const c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>res(b||f),'image/jpeg',.85)};
+ i.onerror=()=>{URL.revokeObjectURL(u);res(f)};i.src=u});
+$('f-photo').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ if(!user){toast('Sign in to add photos');return}
+ uploading=true;$('f-save').disabled=true;$('f-prev').innerHTML='<div class="ph">Uploading…</div>';
+ try{const b=await shrink(f);photoId=await uploadPhoto(b);showPrev()}
+ catch(err){toast('Upload failed: '+(err?.message||err));showPrev()}
+ finally{uploading=false;$('f-save').disabled=false;e.target.value=''}};
+function srcRow(s={}){const d=document.createElement('div');d.className='srcrow';d.innerHTML='<input placeholder="Label" aria-label="Source label"><input placeholder="https://…" aria-label="Source link" inputmode="url"><button type="button" aria-label="Remove source">×</button>';d.children[0].value=s.label||'';d.children[1].value=s.url||'';d.children[2].onclick=()=>d.remove();$('f-sources').appendChild(d)}
+$('f-addsrc').onclick=()=>srcRow();
+function openForm(p){editing=p?p.id:'new';$('f-title').textContent=p?'Edit project':'Add project';const f=(id,v)=>$(id).value=v??'';
+ f('f-name',p?.name);$('f-status').value=p?.status||'Proposed';$('f-type').value=p?.type||'Mixed-use';f('f-city',p?.city);f('f-hood',p?.neighborhood);
+ f('f-coords',p&&isFinite(p.lat)?`${(+p.lat).toFixed(5)}, ${(+p.lng).toFixed(5)}`:'');f('f-cost',p?.cost||'');f('f-open',p?.opening);f('f-start',p?.start);f('f-floors',p?.floors);f('f-units',p?.units);f('f-sqft',p?.sqft);f('f-dev',p?.developer);f('f-desc',p?.description);
+ $('f-sources').innerHTML='';(p?.sources?.length?p.sources:[{}]).forEach(srcRow);
+ photoId=p?.photo||null;$('f-photo').value='';showPrev();
+ const ar=Array.isArray(p?.area)&&p.area.length>2,rt=Array.isArray(p?.path)&&p.path.length>1;pathPts=ar?p.area.map(q=>[...q]):rt?p.path.map(q=>[...q]):[];setShape(ar?'area':rt?'route':'pin');
+ tempPin=p&&isFinite(p.lat)?[+p.lat,+p.lng]:null;openRight('form');renderPins();$('v-form').scrollTop=0;$('f-name').focus()}
+$('addbtn').onclick=()=>{selected=null;openForm(null);render()};
+$('d-edit').onclick=()=>{const p=projects.find(x=>x.id===selected);if(p)openForm(p)};
+$('f-cancel').onclick=()=>{cancelPick();tempPin=null;if(editing&&editing!=='new')openDetail(editing,false);else closeRight()};
+const parseCoords=s=>{const m=String(s).match(/(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)/);if(!m)return null;let a=+m[1],b=+m[2];if(a<0&&b>0)[a,b]=[b,a];return(a>25&&a<40&&b<-90&&b>-105)?[a,b]:null};
+$('f-coords').oninput=e=>{const c=parseCoords(e.target.value);if(c){tempPin=c;renderPins();panToPadded(c[0],c[1])}};
+$('f-pick').onclick=()=>{picking=true;$('picktext').textContent='Click the map to place the pin';$('pickcancel').textContent='Cancel';setCursor('crosshair');$('pickbar').classList.add('on');if(innerWidth<=820)$('right').classList.remove('open')};
+function cancelPick(){const was=picking;picking=false;$('pickundo').hidden=true;if(editing)routeInfo();if(was==='draw')renderPins();setCursor('');$('pickbar').classList.remove('on');if(editing)$('right').classList.add('open')}
+$('pickcancel').onclick=cancelPick;
+function finishPick(lat,lng){tempPin=[lat,lng];$('f-coords').value=`${lat.toFixed(5)}, ${lng.toFixed(5)}`;cancelPick();renderPins()}
+const num=v=>{v=String(v).replace(/[$,\s]/g,'');return v===''||isNaN(+v)?null:+v};
+$('form').onsubmit=async e=>{e.preventDefault();
+ if(drawKind==='area'&&pathPts.length&&pathPts.length<3){toast('A perimeter needs at least 3 points');return}
+ let c=parseCoords($('f-coords').value);if(!c&&drawKind!=='pin'&&pathPts.length>1){const m=drawKind==='area'?[pathPts.reduce((t,q)=>t+q[0],0)/pathPts.length,pathPts.reduce((t,q)=>t+q[1],0)/pathPts.length]:pathPts[Math.floor(pathPts.length/2)];c=[m[1],m[0]]}
+ if(!c){toast('Add a location: paste lat, lng, pick on the map, or draw a route');$('f-coords').focus();return}
+ const id=editing&&editing!=='new'?editing:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+ const old=projects.find(p=>p.id===id);
+ const data={id,name:$('f-name').value.trim(),status:$('f-status').value,type:$('f-type').value,city:$('f-city').value.trim(),neighborhood:$('f-hood').value.trim(),lat:c[0],lng:c[1],cost:num($('f-cost').value),opening:$('f-open').value.trim(),start:$('f-start').value.trim(),floors:num($('f-floors').value),units:num($('f-units').value),sqft:num($('f-sqft').value),developer:$('f-dev').value.trim(),photo:photoId||null,path:drawKind==='route'&&pathPts.length>1?pathPts:null,area:drawKind==='area'&&pathPts.length>2?pathPts:null,description:$('f-desc').value.trim(),
+  sources:[...$('f-sources').children].map(r=>({label:r.children[0].value.trim(),url:r.children[1].value.trim()})).filter(s=>s.url),updated:Date.now(),created:old?.created||Date.now()};
+ if(uploading){toast('Wait for the photo to finish uploading');return}
+ $('f-save').disabled=true;
+ try{if(db)await db.doc('projects/'+id).set(data);projects=[...projects.filter(p=>p.id!==id),data];tempPin=null;toast(db?'Saved':'Saved for this visit only');openDetail(id,true)}
+ catch(err){toast('Could not save: '+(err?.message||err))}finally{$('f-save').disabled=false}};
+
+$('copyjson').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(projects,null,2)],{type:'application/json'}));a.download='dfw-projects-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast(`Downloaded ${projects.length} projects`)};
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(card.isOpen())card.remove();else if(picking)cancelPick();else if($('right').classList.contains('open'))closeRight()}});
+
+
+/* ---------- data: Firebase ---------- */
+const fb=initializeApp(CFG.firebase);
+const auth=getAuth(fb),fs=getFirestore(fb),st=getStorage(fb);
+let user=null,unsub=null,openedHash=false;
+// Firestore can't hold arrays of arrays, so shapes are stored as [{lng,lat}]
+const enc=d=>{const o=JSON.parse(JSON.stringify(d));for(const k of['path','area'])if(Array.isArray(o[k]))o[k]=o[k].map(q=>Array.isArray(q)?{lng:+q[0],lat:+q[1]}:q);return o};
+const dec=d=>{for(const k of['path','area'])if(Array.isArray(d[k]))d[k]=d[k].map(q=>Array.isArray(q)?q:[+q.lng,+q.lat]);return d};
+db={doc:path=>({set:d=>setDoc(doc(fs,path),enc(d)),delete:()=>deleteDoc(doc(fs,path))})};
+async function uploadPhoto(blob){const name='photos/'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)+(blob.type==='image/png'?'.png':blob.type==='image/webp'?'.webp':'.jpg');
+ const r=ref(st,name);await uploadBytes(r,blob,{contentType:blob.type||'image/jpeg',cacheControl:'public,max-age=31536000'});return getDownloadURL(r)}
+const dataURLBlob=u=>fetch(u).then(r=>r.blob());
+// projects Claude adds go in inbox/projects.json in the repo; import each one once
+async function importInbox(){try{const r=await fetch('inbox/projects.json',{cache:'no-store'});if(!r.ok)return;const list=await r.json();if(!Array.isArray(list)||!list.length)return;
+ const metaRef=doc(fs,'meta/inbox');const m=await getDoc(metaRef);const done=new Set(m.exists()?m.data().ids||[]:[]);
+ const add=list.filter(p=>p&&p.id&&p.name&&!done.has(p.id));if(!add.length)return;
+ const b=writeBatch(fs);const now=Date.now();
+ for(const p of add){const{photoData,...rest}=p;b.set(doc(fs,'projects/'+p.id),enc({...rest,updated:now,created:rest.created||now,fromClaude:true}));done.add(p.id)}
+ b.set(metaRef,{ids:[...done]});await b.commit();toast(`Added ${add.length} project${add.length>1?'s':''} from Claude`)}catch(err){console.warn('inbox',err)}}
+// restore from a backup file (photos may be embedded as data URLs)
+$('importbtn').onclick=()=>{if(!user){toast('Sign in first');return}$('importfile').click()};
+$('importfile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const list=JSON.parse(await f.text());if(!Array.isArray(list))throw new Error('not a project list');let n=0;
+  for(const p of list){if(!p||!p.id||!p.name)continue;const{photoData,...rest}=p;
+   if(photoData&&/^data:image\//.test(photoData)){toast(`Uploading photo ${n+1}…`);rest.photo=await uploadPhoto(await dataURLBlob(photoData))}
+   else if(rest.photo&&!/^https:\/\//.test(rest.photo))delete rest.photo;
+   await setDoc(doc(fs,'projects/'+p.id),enc(rest));n++}
+  toast(`Imported ${n} projects`)}catch(err){toast('Import failed: '+(err?.message||err))}};
+$('signin').onclick=async()=>{try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(err){if(err?.code!=='auth/popup-closed-by-user')toast('Sign-in failed: '+(err?.message||err))}};
+$('signout').onclick=()=>signOut(auth);
+onAuthStateChanged(auth,u=>{user=u;document.body.classList.toggle('signedin',!!u);if(unsub){unsub();unsub=null}
+ $('f-photohint').textContent=u?'A rendering or site photo. It shows on the map card, in the list and in the details.':'Sign in to add photos.';
+ if(!u){projects=[];render();return}
+ let first=true;
+ unsub=onSnapshot(collection(fs,'projects'),snap=>{projects=snap.docs.map(d=>dec({...d.data(),id:d.id}));render();
+  if(first){first=false;importInbox()}
+  if(!openedHash){openedHash=true;const h=location.hash.slice(1);if(h&&projects.some(p=>p.id===h))openDetail(h,true)}},
+  err=>{toast(err?.code==='permission-denied'?'This Google account does not have access to the tracker':'Could not load projects: '+(err?.message||err))})});
+if(location.hostname==='localhost')window.__dfw={set:l=>{projects=l.map(dec);render()},open:id=>openDetail(id,true),card:id=>showCard(projects.find(p=>p.id===id)),aerial:setAerial};
+render();
+</script>
+</body>
+</html>
