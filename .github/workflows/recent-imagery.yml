@@ -5,6 +5,9 @@ on:
   schedule:
     - cron: '17 11 * * 1,4'   # Monday and Thursday mornings (Texas time)
   workflow_dispatch:
+  push:                       # also rebuild when the builder changes
+    branches: [main]
+    paths: [tools/**, .github/workflows/recent-imagery.yml]
 permissions:
   contents: write
 concurrency:
