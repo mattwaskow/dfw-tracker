@@ -2,6 +2,8 @@
 
 A map of development and infrastructure projects in Dallas-Fort Worth.
 
+Live at https://mattwaskow.github.io/dfw-tracker/
+
 - Map: Google Maps JavaScript API (Map and Aerial views)
 - Data and photos: Firebase (Firestore, Storage), Google sign-in
 - Hosting: GitHub Pages, published by `.github/workflows/pages.yml` on every push to `main`
