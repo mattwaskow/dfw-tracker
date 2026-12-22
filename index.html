@@ -152,6 +152,17 @@ form label{display:block;font-size:13px;font-weight:600;color:var(--muted);margi
 .seg.three{grid-template-columns:.7fr 1fr 1fr}
 .seg.three button{padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:1180px){.seg.three button{font-size:14px}}
+/* minimized panel and Street View */
+.head{position:relative}
+#mobtoggle{display:grid!important;place-items:center;position:absolute;right:12px;top:12px;width:34px;height:34px;min-height:0;padding:0;border:0;border-radius:8px;background:var(--panel2);color:var(--muted)}
+#mobtoggle:hover{color:var(--ink)}
+#leftfab{display:none;position:fixed;left:calc(12px + env(safe-area-inset-left));bottom:calc(34px + env(safe-area-inset-bottom));z-index:2;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:12px;min-height:44px;padding:0 14px;font-weight:700;box-shadow:0 6px 20px rgba(22,32,43,.2)}
+#leftfab b{background:var(--accent);color:#fff;border-radius:999px;font-size:12px;padding:1px 8px}
+body.leftmin #left{display:none}
+body.leftmin #leftfab{display:flex}
+body.leftmin #presets,body.leftmin #recentinfo{left:50%!important;transform:translateX(-50%)!important;max-width:calc(100vw - 24px)!important}
+@media(max-width:820px){body.leftmin #presets,body.leftmin #recentinfo{left:8px!important;transform:none!important;max-width:calc(100vw - 72px)!important}}
+body.sv #left,body.sv #right,body.sv #presets,body.sv #recentinfo,body.sv #leftfab,body.sv #pickbar{display:none!important}
 /* touch: bigger tap targets on pins and vertices */
 @media(pointer:coarse){.gpin:before{content:"";position:absolute;width:40px;height:40px;left:-20px;top:-20px;border-radius:50%}.gvtx:after{width:14px;height:14px;left:-9px;top:-9px}}
 /* mid widths (iPhone Duo inner screen sideways, small tablets): details slide over the list */
@@ -198,7 +209,7 @@ form label{display:block;font-size:13px;font-weight:600;color:var(--muted);margi
   <div class="head">
     <h1>DFW development tracker</h1>
     <div style="color:var(--muted);font-size:13px;margin-top:4px">Development and infrastructure in DFW</div>
-    <button id="mobtoggle" type="button">Hide list</button>
+    <button id="mobtoggle" type="button" title="Minimize the panel (map full screen)" aria-label="Minimize panel"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     <div class="auth"><button id="signin" type="button">Sign in with Google</button><span class="needsign">to see and edit your projects</span><button id="signout" type="button">Sign out</button></div>
     <div class="stats">
       <div><b id="s-n">0</b><span>projects</span></div>
@@ -332,6 +343,7 @@ form label{display:block;font-size:13px;font-weight:600;color:var(--muted);margi
 </div>
 <div id="pickbar"><span id="picktext">Click the map to place the pin</span><button type="button" id="pickundo" hidden>Undo</button><button type="button" id="pickcancel">Cancel</button></div>
 <div id="toast" role="status"></div>
+<button id="leftfab" type="button" aria-label="Show projects panel"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Projects</span><b id="fabcount"></b></button>
 <div id="recentinfo" hidden></div>
 
 <script src="config.js"></script>
@@ -423,7 +435,9 @@ $('cityf').onchange=e=>{filters.city=e.target.value;render()};
 $('inview').onchange=e=>{filters.inview=e.target.checked;render()};
 const setMode=m=>{mode=m;$('m-status').setAttribute('aria-pressed',m==='status');$('m-money').setAttribute('aria-pressed',m==='money');paintPins();renderList()};
 $('m-status').onclick=()=>setMode('status');$('m-money').onclick=()=>setMode('money');
-$('mobtoggle').onclick=()=>{const l=$('left');l.classList.toggle('min');$('mobtoggle').textContent=l.classList.contains('min')?'Show list':'Hide list'};
+const setLeftMin=on=>{document.body.classList.toggle('leftmin',on);try{localStorage.setItem('dfw-leftmin',on?'1':'')}catch{}};
+$('mobtoggle').onclick=()=>setLeftMin(true);$('leftfab').onclick=()=>setLeftMin(false);
+try{if(localStorage.getItem('dfw-leftmin'))document.body.classList.add('leftmin')}catch{}
 
 const ORDER=['Under construction','Approved','Proposed','On hold','Complete'];
 const yearOf=s=>{const m=String(s||'').match(/(20\d\d)/);return m?+m[1]:9999};
@@ -504,6 +518,8 @@ if(map){map.addListener('click',e=>mapClick(e.latLng));
  let zt;map.addListener('zoom_changed',()=>{clearTimeout(zt);zt=setTimeout(renderPins,60)});
  map.addListener('idle',()=>{if(filters.inview)render()});
  G.event.addListenerOnce(map,'tilesloaded',()=>$('loading')?.remove());
+ const sv=map.getStreetView();sv.setOptions({enableCloseButton:true,addressControlOptions:{position:G.ControlPosition.BOTTOM_CENTER},fullscreenControl:false});
+ sv.addListener('visible_changed',()=>{document.body.classList.toggle('sv',sv.getVisible());if(sv.getVisible()){card.remove();tip.hide()}});
  ready=true;try{const v=localStorage.getItem('dfw-view')||(localStorage.getItem('dfw-aerial')?'aer':'');if(v==='aer')setView('aer')}catch{}}
 
 /* ---------- list & stats ---------- */
@@ -511,7 +527,7 @@ function renderList(){const vis=projects.filter(matches).sort(sorters[filters.so
  $('list').innerHTML=vis.length?vis.map(p=>{const c=mode==='money'?moneyColor(+p.cost):SC[p.status]||'#a78bfa';const ph=photoURL(p);const sc=SC[p.status]||'#7048e8';return`<li><button type="button" data-id="${esc(p.id)}"${p.id===selected?' class="sel"':''}>${ph?`<img class="thumb" src="${esc(ph)}" alt="" loading="lazy">`:`<span class="thumb none"><i style="background:${c}"></i></span>`}<b>${esc(p.name)}</b><span class="c">${esc(fmtCost(p.cost))}</span><small>${esc([p.neighborhood,p.city].filter(Boolean).join(' · ')||p.type||'')}${p.start&&/Approved|Proposed|On hold/.test(p.status)?'<br>Starts '+esc(p.start):''}${p.opening?'<br>Opening '+esc(p.opening):''}<br><span class="pill" style="background:${sc}">${esc(p.status||'Proposed')}</span></small></button></li>`}).join(''):`<li class="empty">${projects.length?'No projects match these filters.':'No projects yet. Click “Add project” to pin your first one.'}</li>`;
  $('count').textContent=`${vis.length} of ${projects.length} projects`}
 function render(){renderList();renderPins();
- $('s-n').textContent=projects.length;$('s-uc').textContent=projects.filter(p=>p.status==='Under construction').length;
+ $('s-n').textContent=projects.length;$('fabcount').textContent=projects.length||'';$('s-uc').textContent=projects.filter(p=>p.status==='Under construction').length;
  $('s-cost').textContent=fmtCost(projects.reduce((t,p)=>t+(+p.cost||0),0))||'$0';
  const cities=[...new Set(projects.map(p=>p.city).filter(Boolean))].sort();const cf=$('cityf'),cur=cf.value;
  cf.innerHTML='<option value="">All cities</option>'+cities.map(c=>`<option>${esc(c)}</option>`).join('');cf.value=cities.includes(cur)?cur:'';
@@ -529,7 +545,8 @@ function flyToProject(p,z){if(!map)return;const sh=Array.isArray(p.area)&&p.area
  if(sh){const b=new G.LatLngBounds();sh.forEach(q=>b.extend(LL(q)));map.fitBounds(b,padding(60));G.event.addListenerOnce(map,'idle',()=>{if(map.getZoom()>16)map.setZoom(16)})}
  else if(isFinite(p.lat)){const want=Math.max(map.getZoom(),z+ZOFF);if(want!==map.getZoom())map.setZoom(want);panToPadded(+p.lat,+p.lng)}}
 function panToPadded(lat,lng){if(!map)return;const pd=padding();map.setCenter({lat,lng});map.panBy(-(pd.left-pd.right)/2,-(pd.top-pd.bottom)/2)}
-const padding=(m=20)=>{const ro=$('right').classList.contains('open');if(innerWidth<=820&&innerHeight<=480){const w=$(ro?'right':'left').getBoundingClientRect().right;return{left:w+m,right:m,top:m,bottom:m}}if(innerWidth<=820)return{bottom:innerHeight*.5,top:m+50,left:m,right:m};if(innerWidth<=1180)return{left:(ro?400:360)+m,right:m+50,top:m+20,bottom:m+60};let l=400+m,r=(ro?420:0)+m;const k=Math.min(1,(innerWidth-160)/(l+r));return{left:l*k,right:r*k,top:m+20,bottom:m+60}};
+const padding=(m=20)=>{const p=padding0(m);if(document.body.classList.contains('leftmin')&&innerWidth>820)p.left=m;return p};
+const padding0=(m=20)=>{const ro=$('right').classList.contains('open');if(innerWidth<=820&&innerHeight<=480){const w=$(ro?'right':'left').getBoundingClientRect().right;return{left:w+m,right:m,top:m,bottom:m}}if(innerWidth<=820)return{bottom:innerHeight*.5,top:m+50,left:m,right:m};if(innerWidth<=1180)return{left:(ro?400:360)+m,right:m+50,top:m+20,bottom:m+60};let l=400+m,r=(ro?420:0)+m;const k=Math.min(1,(innerWidth-160)/(l+r));return{left:l*k,right:r*k,top:m+20,bottom:m+60}};
 function fillDetail(p){const c=SC[p.status]||'#a78bfa';
  $('d-status').innerHTML=`<i class="dot" style="background:${c}"></i>`;$('d-status').append(p.status||'Proposed');
  const ph=photoURL(p);$('d-photo').hidden=!ph;if(ph)$('d-photo').src=ph;else $('d-photo').removeAttribute('src');
