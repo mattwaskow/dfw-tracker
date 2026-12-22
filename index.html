@@ -147,6 +147,11 @@ form label{display:block;font-size:13px;font-weight:600;color:var(--muted);margi
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #presets button{flex:none;white-space:nowrap}
+/* short screens of any width: the whole list panel scrolls, so filters never hide the projects */
+@media(max-height:820px){#left{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}#left #list{flex:none;overflow:visible}#left .foot{position:sticky;bottom:0;background:var(--panel);z-index:1}}
+.seg.three{grid-template-columns:.7fr 1fr 1fr}
+.seg.three button{padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1180px){.seg.three button{font-size:14px}}
 /* touch: bigger tap targets on pins and vertices */
 @media(pointer:coarse){.gpin:before{content:"";position:absolute;width:40px;height:40px;left:-20px;top:-20px;border-radius:50%}.gvtx:after{width:14px;height:14px;left:-9px;top:-9px}}
 /* mid widths (iPhone Duo inner screen sideways, small tablets): details slide over the list */
