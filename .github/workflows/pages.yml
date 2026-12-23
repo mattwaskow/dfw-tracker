@@ -31,7 +31,7 @@ jobs:
           path: recent
       - run: rm -rf recent/.git
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: .
       - id: deployment
